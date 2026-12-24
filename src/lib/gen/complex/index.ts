@@ -790,6 +790,33 @@ function buildComplex(s: GenSettings, budget: number, requested: number, final: 
       }
       return made;
     }
+    if (part.slot === 'aisle') {
+      const area = floorCells[index].size;
+      const pairs = Math.min(7, Math.floor(area / 44 * (.5 + (s.cryptDetail ?? .67) * .7)));
+      if (!pairs) return 0;
+      const horizontal = axis.x !== 0;
+      const length = horizontal ? rect.w : rect.h;
+      const width = horizontal ? rect.h : rect.w;
+      if (width < 7) return 0;
+      const inset = Math.min(3, Math.floor(width / 4));
+      const kind = kindAt(0);
+      // Одинаковый отступ от стен, открытый центр и шаг в две клетки.
+      // Если с одной стороны дверь или проход, пропускаем всю пару.
+      for (let i = 2; i < length - 2 && made < pairs * 2; i += 2) {
+        const mark = placed.length, oldLit = lit, oldUnlit = unlit;
+        const complete = [inset, width - 1 - inset].every((lateral) => put(kind, {
+          x: rect.x + (horizontal ? i : lateral),
+          y: rect.y + (horizontal ? lateral : i),
+        }, 0, { room: index }));
+        if (complete) made += 2;
+        else {
+          placed.splice(mark);
+          probe = { ...walled, crypt: placed };
+          lit = oldLit; unlit = oldUnlit;
+        }
+      }
+      return made;
+    }
     if (part.slot === 'row') {
       // Ряд вдоль самой длинной прямой стены зала, шаг 2.
       const lines = new Map<string, Point[]>();
@@ -812,9 +839,9 @@ function buildComplex(s: GenSettings, budget: number, requested: number, final: 
     for (let k = 0; k < wanted; k += 1) {
       const kind = kindAt(k);
       let list: Point[];
-      if (part.slot === 'focus') list = byDistance(focus).slice(0, 10);
+      if (part.slot === 'focus') list = byDistance(focus).slice(0, 48);
       else if (part.slot === 'front') list = byDistance({ x: focus.x + axis.x * 2, y: focus.y + axis.y * 2 }).slice(0, 8);
-      else if (part.slot === 'center') list = byDistance(c).slice(0, 14);
+      else if (part.slot === 'center') list = byDistance(c).slice(0, 48);
       else if (part.slot === 'corner') list = pts(roomCellsList[index].filter((cell) => wallFloor(cell, index) >= 2)).sort((p, q) => hash2(p.x, p.y, salt + k) - hash2(q.x, q.y, salt + k));
       else if (part.slot === 'wall') list = pts(roomCellsList[index].filter((cell) => wallFloor(cell, index) >= 1)).sort((p, q) => hash2(p.x, p.y, salt + k * 7) - hash2(q.x, q.y, salt + k * 7));
       else list = anchor ? byDistance(anchor).filter((p) => Math.max(Math.abs(p.x - anchor.x), Math.abs(p.y - anchor.y)) <= 4) : pts(roomCellsList[index]).sort((p, q) => hash2(p.x, p.y, salt + k * 13) - hash2(q.x, q.y, salt + k * 13));
@@ -900,9 +927,9 @@ function buildComplex(s: GenSettings, budget: number, requested: number, final: 
         continue;
       }
       variant.parts.forEach((part, k) => {
-        if (part.optional && decor() <= .55 + (s.cryptDetail ?? .67) * .3) {
+        if (part.optional && (part.slot === 'aisle' || decor() <= .55 + (s.cryptDetail ?? .67) * .3)) {
           const optionalStart = placed.length, oldOptionalLit = lit, oldOptionalUnlit = unlit;
-          place(part, k);
+          if (!place(part, k)) return;
           const after = reachScene(placed);
           const newBlockers = placed.slice(optionalStart).filter((item) => CRYPT[item.kind].blocks);
           if (beforeReach.some((seen, cell) => seen && !after[cell] && !placed.slice(mark, optionalStart).concat(newBlockers).some((item) => CRYPT[item.kind].blocks && cell % W >= item.x && cell % W < item.x + item.w && Math.floor(cell / W) >= item.y && Math.floor(cell / W) < item.y + item.h))) {
@@ -1294,7 +1321,7 @@ function buildComplex(s: GenSettings, budget: number, requested: number, final: 
     connected: anchors.every((cell) => seen[cell] === 1),
     complex,
   };
-  const spawn = stairsUp ? { x: stairsUp.x, y: stairsUp.y + 2 <= H - 1 && cryptWalkable(finalMap, stairsUp.x, stairsUp.y + 2) ? stairsUp.y + 2 : stairsUp.y } : { x: start % W, y: Math.floor(start / W) };
+  const spawn = stairsUp ? { x: stairsUp.x, y: finalMap.cells[stairsUp.y + 2]?.[stairsUp.x]?.terrain === 'floor' && cryptWalkable(finalMap, stairsUp.x, stairsUp.y + 2) ? stairsUp.y + 2 : stairsUp.y } : { x: start % W, y: Math.floor(start / W) };
   const actions = [...(trapped.plan.actions ?? [])];
   if (dropped.length || budget < requested) actions.push(`не поместилось залов: ${dropped.length + requested - budget} из ${requested}`);
   return { ...finalMap, plan: { ...trapped.plan, rooms: planRooms, graph: roadGraph, spawn, dungeon: report, actions, dungeonDressingDebug: { spine: [...spine].map((cell) => ({ x: cell % W, y: Math.floor(cell / W) })), rejected } } };

@@ -12,6 +12,7 @@ import { SeededRandom } from './random';
 export type RiverCourseKind = 'none' | 'across' | 'along';
 
 export interface LandscapeSpec {
+  oasis?: boolean;
   relief: ReliefKind;
   water: WaterMode;
   /** Где прорезать главное русло до расчёта стока (или не прорезать). */
@@ -264,6 +265,21 @@ export function buildLandscape(input: LandscapeInput, spec: LandscapeSpec): Land
     carveCourse(data, width, height, course, spec.water);
   }
 
+  // Замкнутая котловина до расчёта стока — берега, тропы и зелень
+  // будут учитывать тот же водоём, что и гидрология.
+  if (spec.oasis) {
+    const cx = (width - 1) * rng.range(.39, .61);
+    const cy = (height - 1) * rng.range(.38, .62);
+    const radius = .16 + input.waterLevel * .15;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const d = Math.hypot((x - cx) / width, (y - cy) / height) / radius
+        + courseNoise.noise(x * .16, y * .16) * .23;
+      const rim = .49 + (data[i] - .5) * .25;
+      data[i] = rim - .22 * Math.max(0, 1 - d * d);
+    }
+  }
+
   // Влажность: крупный шум, смещённый к низинам.
   const moistureNoise = new Perlin(seed + 7919);
   const baseMoisture = new Float32Array(total);
@@ -276,6 +292,7 @@ export function buildLandscape(input: LandscapeInput, spec: LandscapeSpec): Land
   const waterLevel = Math.max(0, Math.min(0.7, input.waterLevel));
   const hydrology = analyzeHydrology(data, width, height, {
     mode: spec.water,
+    closedBasin: spec.oasis,
     lakeMinArea: spec.water === 'lakes' ? 10 : spec.water === 'marsh' ? 4 : 14,
     lakeMinDepth: spec.water === 'lakes' || spec.water === 'marsh' ? 0.012 + (0.7 - waterLevel) * 0.03 : 0.05,
     maxTributaries: spec.water === 'river_wide' ? 2 : spec.water === 'river' ? 2 : 1,

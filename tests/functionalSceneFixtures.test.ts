@@ -13,24 +13,29 @@ describe('reproducible scene placement problems', () => {
     const settings = { ...DEFAULT_GEN, ...fixture.settings, biome: style, settlement: style, settlementType: c.settlementType as SettlementTypeId, seed: c.seed };
     const plan = buildTypedPlan(settings, style, true);
     const map = generateMap(settings);
-    expect(map.plan?.settlement?.dressing?.scenesPlaced).toBe(0);
+    expect(map.plan?.settlement?.dressing?.scenesPlaced).toBeGreaterThan(0);
     const index = plan.placedPlots.findIndex((p) => p?.id === c.plotId);
     const plot = plan.placedPlots[index]!;
     expect(plan.plots[index].role).toBe(c.buildingRole);
     expect(plot.fn).toBe(c.plotFunction);
     expect(plot.yardRect).toEqual(c.yard);
-    expect(FUNCTIONAL_SCENES.find((scene) => scene.id === c.scene)?.variants.map((variant) => variant.id)).toEqual(c.variants);
-    const failure = plan.report.debug?.sceneFailures?.find((item) => item.plotId === c.plotId)!;
-    expect(failure.reason).toBe(c.reason);
-    const rows = failure.trace?.rotations.filter((rotation) => rotation.sceneId === c.scene) ?? [];
-    if (c.reason === 'districtMismatch') {
-      expect(rows).toHaveLength(0);
-      expect(failure.trace?.inapplicable).toContain(c.scene);
+    const variants = FUNCTIONAL_SCENES.find((scene) => scene.id === c.scene)!.variants;
+    expect(variants.map((variant) => variant.id)).toEqual([...c.variants, 'alcove']);
+    const failure = plan.report.debug?.sceneFailures?.find((item) => item.plotId === c.plotId);
+    const group = plan.functionalScenes.find((item) => item.placement.plotId === c.plotId);
+    if (c.id === 'city-warehouse-too-small') {
+      // The temple district still forbids a loading yard.
+      expect(plot.districtType).toBe('temple');
+      expect(group).toBeUndefined();
+      expect(failure?.reason).toBe('districtMismatch');
+      expect(failure?.trace?.inapplicable).toContain(c.scene);
+      expect(failure?.trace?.rotations.filter((row) => row.sceneId === c.scene)).toHaveLength(0);
     } else {
-      expect(rows).toHaveLength(c.variants.length * 4);
-      expect(rows.reduce((sum, row) => sum + row.positions, 0)).toBe(c.attemptedPositions);
-      expect(rows.reduce((sum, row) => sum + row.geometricallyValid, 0)).toBe(0);
-      expect(rows.every((row) => Object.values(row.reasons).reduce((sum, n) => sum + n, 0) === (row.positions || 1))).toBe(true);
+      expect(failure).toBeUndefined();
+      expect(group?.placement.sceneId).toBe(c.scene);
+      expect(map.civic).toEqual(expect.arrayContaining(group!.items));
+      expect(group!.placement.access.length).toBeGreaterThan(0);
+      if (c.scene === 'blacksmith') expect(group?.placement.variantId).toBe('alcove');
     }
     const withoutDecor = buildTypedPlan({ ...settings, urbanDressing: 0 }, style);
     expect(withoutDecor.functionalScenes).toHaveLength(0);

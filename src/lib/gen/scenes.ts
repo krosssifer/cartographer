@@ -27,7 +27,7 @@ import { SeededRandom } from './random';
 import { planRoadNetwork } from './roads';
 
 /** Версия алгоритма сцен: меняется, если тот же сид начинает давать другую карту. */
-export const SCENE_GENERATOR_VERSION = 1;
+export const SCENE_GENERATOR_VERSION = 2;
 
 const OPEN_GROUND: ReadonlySet<Terrain> = new Set<Terrain>(['grass', 'darkGrass', 'dirt', 'sand', 'snow', 'mud', 'ice']);
 const isWater = (terrain: Terrain | undefined): boolean => terrain === 'water' || terrain === 'deepWater';
@@ -441,6 +441,7 @@ export function generateSceneMap(settings: GenSettings, resolution: ArchetypeRes
     { width, height, biome, seed: settings.seed, roughness: settings.roughness, waterLevel: settings.waterLevel },
     {
       relief: archetype.relief,
+      oasis: archetype.id === 'oasis',
       water: archetype.water,
       course: archetype.course,
       // Эрозия заметна только на крупных картах; на мелких лишь тратит время.
@@ -546,7 +547,7 @@ export function generateSceneMap(settings: GenSettings, resolution: ArchetypeRes
     undergrowth: archetype.vegetation.undergrowth,
     rocks: archetype.vegetation.rocks,
     fertility: land.fertility,
-    arenaRing: archetype.category === 'natural' && features.trees.length === 0,
+    arenaRing: archetype.category === 'natural' && archetype.id !== 'oasis' && features.trees.length === 0,
     reserved,
     // Тропы к случайным POI рисовали прямые полосы к краю карты; у сцены
     // путь к месту действия уже проложен ответвлением тракта.

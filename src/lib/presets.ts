@@ -65,6 +65,8 @@ export const STARTER_SETTLEMENT: GenSettings = {
 };
 export const STARTER_CRYPT: GenSettings = { ...DEFAULT_GEN, biome: 'dungeon', width: 44, height: 30, rooms: 8, cryptDetail: .72, rocks: .22 };
 
+export const TOMB_PRESET: GenSettings = { ...STARTER_CRYPT, dungeonArchetype: 'tomb', dungeonLevels: 1 };
+
 export const DEFAULT_RENDER: RenderSettings = {
   cellSize: 40,
   showGrid: true,
@@ -92,41 +94,45 @@ export interface Preset {
   gen: Partial<GenSettings>;
 }
 
+export function settingsForPreset(preset: Preset, seed: number): GenSettings {
+  return { ...DEFAULT_GEN, ...preset.gen, seed };
+}
+
 export const PRESETS: Preset[] = [
   {
     name: 'Лесная опушка',
-    gen: { biome: 'forest', roughness: 0.5, waterLevel: 0.32, vegetation: 0.7, rocks: 0.3, structures: 1, ruined: false, river: true, road: true },
+    gen: { biome: 'forest', sceneArchetype: 'glade', roughness: 0.5, waterLevel: 0.32, vegetation: 0.7, rocks: 0.3, structures: 1, ruined: false, river: false, road: true },
   },
   {
     name: 'Развалины у дороги',
-    gen: { biome: 'plains', roughness: 0.35, waterLevel: 0.25, vegetation: 0.4, rocks: 0.4, structures: 3, ruined: true, river: false, road: true },
+    gen: { biome: 'plains', sceneArchetype: 'forest_ruins', roughness: 0.35, waterLevel: 0.25, vegetation: 0.4, rocks: 0.4, structures: 3, ruined: true, river: false, road: true },
   },
   {
     name: 'Гиблая топь',
-    gen: { biome: 'swamp', roughness: 0.6, waterLevel: 0.42, vegetation: 0.7, rocks: 0.2, structures: 1, ruined: true, river: true, road: false },
+    gen: { biome: 'swamp', sceneArchetype: 'swamp_islands', roughness: 0.6, waterLevel: 0.42, vegetation: 0.7, rocks: 0.2, structures: 1, ruined: true, river: true, road: false },
   },
   {
     name: 'Оазис',
-    gen: { biome: 'desert', roughness: 0.45, waterLevel: 0.45, vegetation: 0.5, rocks: 0.6, structures: 1, ruined: true, river: false, road: true },
+    gen: { biome: 'desert', sceneArchetype: 'oasis', roughness: 0.45, waterLevel: 0.45, vegetation: 0.5, rocks: 0.6, structures: 1, ruined: true, river: false, road: false },
   },
   {
     name: 'Перевал',
-    gen: { biome: 'snow', roughness: 0.7, waterLevel: 0.3, vegetation: 0.5, rocks: 0.6, structures: 1, ruined: false, river: true, road: true },
+    gen: { biome: 'snow', sceneArchetype: 'mountain_pass', roughness: 0.7, waterLevel: 0.3, vegetation: 0.5, rocks: 0.6, structures: 1, ruined: false, river: false, road: true },
   },
   {
     name: 'Грибная пещера',
-    gen: { biome: 'cave', roughness: 0.5, waterLevel: 0.4, vegetation: 0.8, rocks: 0.6, caveOpenness: 0.5 },
+    gen: { biome: 'cave', mushroomColonies: true, roughness: 0.5, waterLevel: 0.4, vegetation: 0.8, rocks: 0.35, caveOpenness: 0.5 },
   },
   {
     name: 'Склеп',
-    gen: STARTER_CRYPT,
+    gen: TOMB_PRESET,
   },
   {
     name: 'Деревня у брода',
     gen: {
       biome: 'village',
       settlement: 'village',
-      settlementType: 'river_village',
+      settlementType: 'large_village',
       width: 56,
       height: 38,
       density: 0.62,
@@ -147,7 +153,8 @@ export const PRESETS: Preset[] = [
   },
   {
     name: 'Укреплённый город',
-    gen: { ...STARTER_SETTLEMENT, settlementType: 'fortified_town', width: 100, height: 80, mapSizeProfile: 'standard', density: 0.7 },
+    gen: { ...STARTER_SETTLEMENT, settlementType: 'fortified_town', settlementLayout: 'compact', settlementCharacter: 'military',
+      marketArchetype: 'village', river: false, density: 0.8 },
   },
   {
     name: 'Крупный город (Large)',
@@ -155,6 +162,6 @@ export const PRESETS: Preset[] = [
   },
   {
     name: 'Столица (Epic)',
-    gen: { ...STARTER_SETTLEMENT, settlementType: 'large_city', width: 200, height: 160, mapSizeProfile: 'epic', density: 0.72 },
+    gen: { ...STARTER_SETTLEMENT, settlementType: 'large_city', marketArchetype: 'bazaar', width: 200, height: 160, mapSizeProfile: 'epic', density: 0.72 },
   },
 ];

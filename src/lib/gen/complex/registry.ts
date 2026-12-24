@@ -12,7 +12,7 @@
 import type { CryptTheme, DoorKind } from '../../types';
 import type { RoomCategory, RoomFeature, RoomPurpose, RoomShape } from '../plan';
 
-export const COMPLEX_GENERATOR_VERSION = 1;
+export const COMPLEX_GENERATOR_VERSION = 2;
 
 export type Topology = 'linear' | 'branching' | 'central' | 'ring' | 'multihub' | 'maze' | 'mixed';
 export type GeometryMode = 'regular' | 'varied' | 'organic';

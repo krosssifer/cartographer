@@ -338,6 +338,7 @@ export interface GenSettings {
   river: boolean;
   road: boolean;
   caveOpenness: number; // 0..1
+  mushroomColonies?: boolean;
   rooms: number; // для подземелий
   // village / town
   settlement: SettlementStyle;

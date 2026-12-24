@@ -12,7 +12,7 @@ import {
   type MapSizeProfile,
 } from '../lib/mapDimensions';
 import { DEFAULT_SETTLEMENT_DEBUG } from '../lib/gen/urban/debug';
-import { BIOME_LABELS, CRYPT_ARCHETYPE_IDS, CRYPT_ARCHETYPE_LABELS, PRESETS } from '../lib/presets';
+import { BIOME_LABELS, CRYPT_ARCHETYPE_IDS, CRYPT_ARCHETYPE_LABELS, PRESETS, settingsForPreset } from '../lib/presets';
 import { Slider, Toggle, pct } from './controls';
 import { DensitySlider, SettlementChoices } from './SettlementPanel';
 import { CryptOptions } from './CryptPanel';
@@ -37,7 +37,7 @@ interface Props {
   gen: GenSettings;
   map: MapData;
   render: RenderSettings;
-  onGen: (patch: Partial<GenSettings>) => void;
+  onGen: (patch: Partial<GenSettings>, replace?: boolean) => void;
   onRender: (patch: Partial<RenderSettings>) => void;
   onRandomSeed: () => void;
   history: number[];
@@ -88,7 +88,7 @@ export default function ControlPanel({ gen, map, render, onGen, onRender, onRand
         {Object.entries(BIOME_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       <label className="field-label">Пресет<select aria-label="Пресет" value="" onChange={(e) => {
-        if (e.target.value !== '') onGen({ ...PRESETS[Number(e.target.value)].gen, seed: Math.floor(Math.random() * 99999) });
+        if (e.target.value !== '') onGen(settingsForPreset(PRESETS[Number(e.target.value)], Math.floor(Math.random() * 99999)), true);
       }}><option value="" disabled>Выбрать сценарий</option>
         {PRESETS.map((preset, i) => <option key={preset.name} value={i}>{preset.name}</option>)}
       </select></label>
@@ -192,6 +192,7 @@ export default function ControlPanel({ gen, map, render, onGen, onRender, onRand
       <summary className="section-heading"><h2>Ландшафт</h2><Icon name="chevron" size={15} className="section-symbol" /></summary>
       {!isDungeon && <Slider label={isCave ? 'Сглаживание стен' : 'Изрезанность рельефа'} value={gen.roughness} min={0} max={1} step={0.05} format={pct} onChange={(roughness) => onGen({ roughness })} />}
       {!(isDungeon && gen.dungeonWallsOnly) && <Slider label={isDungeon ? 'Затопленность' : 'Уровень воды'} value={gen.waterLevel} min={0} max={0.7} step={0.01} format={pct} onChange={(waterLevel) => onGen({ waterLevel })} />}
+      {isCave && structured && <Toggle label="Колонии грибов у воды" checked={gen.mushroomColonies === true} onChange={(mushroomColonies) => onGen({ mushroomColonies })} />}
       {isCave && <Slider label="Открытость пещеры" value={gen.caveOpenness} min={0} max={1} step={0.05} format={pct} onChange={(caveOpenness) => onGen({ caveOpenness })} />}
       {isDungeon && <>
         {/* В комплексе число залов задают кнопки «Размер», тип — архетип комплекса. */}

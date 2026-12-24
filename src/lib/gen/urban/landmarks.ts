@@ -23,7 +23,7 @@ import type { PlotSubdivisionResult } from './plots';
 import type { UrbanRoadResult } from './roads';
 import { SpatialHash } from './spatialHash';
 import { FUNCTIONAL_SCENES } from './scenes';
-import { findFunctionalPlacement, type SceneRejection } from './scenePlacement';
+import { findFunctionalPlacement, type SceneCheckResult, type SceneRejection } from './scenePlacement';
 import type { FunctionalSceneFailure, FunctionalSceneGroup } from './sceneLifecycle';
 import { computeUrbanActivityField, type UrbanActivityField } from './activity';
 import {
@@ -413,6 +413,14 @@ export function placeBuildingsLandmarksAndDetails(
     return undefined;
   }
 
+  // Общий кровельный материал связывает соседние дома в квартал.
+  const blockRoof = (roofs: readonly RoofMaterial[], x: number, y: number, district: number) => {
+    const block = distLayout.blockAt[id(x, y)];
+    const roll = hash2(x, y, seed + 2428);
+    const choice = roll < .75 ? hash2(block, district, seed + 0x726f) : (roll - .75) * 4;
+    return roofs[Math.floor(choice * roofs.length)];
+  };
+
   // 3A. Фасадные и внутриквартальные здания по нарезанным участкам (UrbanPlot).
   for (const plot of urbanPlots) {
     if (!plot.buildRect) continue;
@@ -454,7 +462,7 @@ export function placeBuildingsLandmarksAndDetails(
       : 'house';
 
     const roofs = dDef.roofs[style];
-    const roof: RoofMaterial = roofs[Math.floor(hash2(bRect.x, bRect.y, seed + 2428) * roofs.length)];
+    const roof: RoofMaterial = blockRoof(roofs, bRect.x, bRect.y, plot.districtIndex);
     const shape: RoofShape = kind === 'tower' ? 'hip'
       : dDef.shapes[Math.floor(hash2(bRect.x, bRect.y, seed + 2611) * dDef.shapes.length)];
     const annex = chooseAnnex(kind, role, bRect, plot.wealth, hash2(bRect.x, bRect.y, seed + 0x733));
@@ -539,7 +547,7 @@ export function placeBuildingsLandmarksAndDetails(
           ...plan,
           style,
           kind: kind === 'tower' && (plan.w > 5 || plan.h > 5) ? 'house' : kind,
-          roof: roofs[Math.floor(hash2(x, y, seed + 2428 + option) * roofs.length)],
+          roof: blockRoof(roofs, x, y, home),
           shape: dDef.shapes[Math.floor(hash2(x, y, seed + 2611 + option) * dDef.shapes.length)],
           source: 'layout',
           door: entry.door,
@@ -582,12 +590,38 @@ export function placeBuildingsLandmarksAndDetails(
     }
   };
 
+  const secondarySites = urbanPlots.filter((p) => p.secondaryRect).length;
+  const yardReserve = new Uint8Array(w * h);
+  const allDoors = new Set<number>();
+  const notNearAnyDoor = (x: number, y: number, w1: number, h1: number) => {
+    for (let yy = y - 1; yy <= y + h1; yy++) {
+      for (let xx = x - 1; xx <= x + w1; xx++) {
+        if (inside(xx, yy) && allDoors.has(id(xx, yy))) return false;
+      }
+    }
+    return true;
+  };
+  const checkYard = (rect: Selection): SceneCheckResult => {
+    if (!notNearAnyDoor(rect.x, rect.y, rect.w, rect.h)) return { reason: 'doorAccess', obstacle: 'door' };
+    for (let yy = rect.y; yy < rect.y + rect.h; yy++) for (let xx = rect.x; xx < rect.x + rect.w; xx++) {
+      if (!inside(xx, yy)) return 'bounds';
+      const c = id(xx, yy), tr = terrain(xx, yy);
+      if (builtCellMask[c]) return { reason: 'collision', obstacle: 'building' };
+      if (passageMask[c]) return { reason: 'collision', obstacle: 'passage' };
+      if (streets[c]) return { reason: 'collision', obstacle: 'street' };
+      if (reserved[c]) return { reason: 'collision', obstacle: 'reservation' };
+      if (waterDist[c] < 2) return { reason: 'collision', obstacle: 'water' };
+      if (!(isDressableGround(tr) || tr === 'floor')) return { reason: 'collision', obstacle: 'terrain' };
+    }
+    return civicHash.hasOverlap(rect, 0) ? { reason: 'collision', obstacle: 'civic' } : null;
+  };
+
   const canAcceptBuilding = (lot: Building, out: Point, gap: number): boolean => {
     if (inside(out.x, out.y) && builtCellMask[id(out.x, out.y)]) return false;
     for (let yy = lot.y; yy < lot.y + lot.h; yy++) {
       for (let xx = lot.x; xx < lot.x + lot.w; xx++) {
         const ci = id(xx, yy);
-        if (passageMask[ci] || placedOutMask[ci]) return false;
+        if (passageMask[ci] || placedOutMask[ci] || yardReserve[ci]) return false;
       }
     }
     return !buildingHash.hasOverlap(lot, gap);
@@ -606,9 +640,39 @@ export function placeBuildingsLandmarksAndDetails(
     if (inside(cand.out.x, cand.out.y)) placedOutMask[id(cand.out.x, cand.out.y)] = 1;
     buildingHash.insert(finalLot, finalLot.x, finalLot.y, finalLot.w, finalLot.h);
     plotDistrict.push(cand.district);
-    placedPlots.push(cand.plot);
+    // Ориентир может занять участок с другим первоначальным назначением.
+    // Двор следует функции здания, но ограничения района сохраняются.
+    const plot = cand.plot;
+    if (plot?.yardRect && !isSecondary) {
+      switch (finalLot.role) {
+        case 'tavern': case 'stable': plot.courtyardKind = 'inn_yard'; break;
+        case 'warehouse': case 'shop': plot.courtyardKind = 'trade_courtyard'; break;
+        case 'workshop': case 'smithy': plot.courtyardKind = 'workshop_yard'; break;
+        case 'temple': case 'minor_temple': case 'shrine': plot.courtyardKind = 'temple_courtyard'; break;
+        case 'manor': if (plot.districtType === 'noble' || plot.districtType === 'centre') plot.courtyardKind = 'private_garden'; break;
+      }
+    }
+    placedPlots.push(plot);
     secondaryFlags.push(isSecondary);
     markBuiltRect(finalLot);
+    allDoors.add(id(finalLot.door.x, finalLot.door.y));
+    allDoors.add(id(cand.out.x, cand.out.y));
+
+    // До уплотнения квартала защищаем конкретные клетки рабочей группы.
+    // Декор можно отключить, не меняя застройку. Если для флигеля есть
+    // только один участок, оставляем его свободным для строительства.
+    if (!isSecondary && plot?.yardRect && (!plot.secondaryRect || secondarySites > 1)
+      && finalLot.role !== 'house' && finalLot.role !== 'manor') {
+      const { placement } = findFunctionalPlacement({
+        seed: seed + 0x46a2, plot, building: finalLot, zone: plot.yardRect,
+        scenes: FUNCTIONAL_SCENES, check: checkYard,
+      });
+      if (placement) for (const rect of [placement.anchor, ...placement.parts, ...placement.access]) {
+        for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) {
+          yardReserve[id(x, y)] = 1;
+        }
+      }
+    }
     if (landmarkInfo) {
       landmarks.push({
         id: `${landmarkInfo.kind}_${landmarks.length}`,
@@ -1079,19 +1143,6 @@ export function placeBuildingsLandmarksAndDetails(
   }
 
   // ---- 7. Оформление 7 типов дворов (Section 8): ограды, навесы, колодцы, сады, поклажа
-  const allDoors = new Set<number>();
-  for (let i = 0; i < placed.length; i++) {
-    allDoors.add(id(placed[i].door.x, placed[i].door.y));
-    allDoors.add(id(placedOut[i].x, placedOut[i].y));
-  }
-  const notNearAnyDoor = (x: number, y: number, w1: number, h1: number) => {
-    for (let yy = y - 1; yy <= y + h1; yy++) {
-      for (let xx = x - 1; xx <= x + w1; xx++) {
-        if (inside(xx, yy) && allDoors.has(id(xx, yy))) return false;
-      }
-    }
-    return true;
-  };
   const notInsideAnyHouse = (x: number, y: number, w1: number, h1: number) => {
     for (let yy = y; yy < y + h1; yy++) {
       for (let xx = x; xx < x + w1; xx++) {
@@ -1114,25 +1165,13 @@ export function placeBuildingsLandmarksAndDetails(
   if (sceneDensity > 0.02) for (let rank = 0; rank < placed.length; rank++) {
     const plot = placedPlots[rank];
     if (secondaryFlags[rank] || !plot?.yardRect || scenePlotIds.has(plot.id)) continue;
-    if (hash2(plot.id, 0x51ce, seed + 0x46a1) >= sceneDensity) continue;
+    const priority = placed[rank].role === 'house' ? 1 : 1.65;
+    if (hash2(plot.id, 0x51ce, seed + 0x46a1) >= sceneDensity * priority) continue;
     scenePlotsAttempted++;
     const result = findFunctionalPlacement({
       seed: seed + 0x46a2, plot, building: placed[rank], condition: dressing?.condition, zone: plot.yardRect, scenes: FUNCTIONAL_SCENES, trace: diagnostics,
       previous: functionalScenes.filter((group) => placedPlots.some((p) => p?.id === group.placement.plotId && p.districtIndex === plot.districtIndex)).map((group) => group.placement),
-      check: (rect) => {
-        if (!notNearAnyDoor(rect.x, rect.y, rect.w, rect.h)) return { reason: 'doorAccess', obstacle: 'door' };
-        for (let yy = rect.y; yy < rect.y + rect.h; yy++) for (let xx = rect.x; xx < rect.x + rect.w; xx++) {
-          if (!inside(xx, yy)) return 'bounds';
-          const c = id(xx, yy), tr = terrain(xx, yy);
-          if (builtCellMask[c]) return { reason: 'collision', obstacle: 'building' };
-          if (passageMask[c]) return { reason: 'collision', obstacle: 'passage' };
-          if (streets[c]) return { reason: 'collision', obstacle: 'street' };
-          if (reserved[c]) return { reason: 'collision', obstacle: 'reservation' };
-          if (waterDist[c] < 2) return { reason: 'collision', obstacle: 'water' };
-          if (!(isDressableGround(tr) || tr === 'floor')) return { reason: 'collision', obstacle: 'terrain' };
-        }
-        return civicHash.hasOverlap(rect, 0) ? { reason: 'collision', obstacle: 'civic' } : null;
-      },
+      check: checkYard,
     });
     sceneAttempts += result.attempted;
     for (const reason of Object.keys(sceneRejections) as SceneRejection[]) sceneRejections[reason] += result.rejected[reason];

@@ -657,7 +657,7 @@ export function settlementPainter(ctx: CanvasRenderingContext2D, settings: Rende
         : (material('matGranite', 3.5) ?? material('cobbles', 4.7));
       ctx.fillStyle = sqMat ?? '#a89d86';
       ctx.fill();
-      ctx.fillStyle = item.variant ? '#bf975920' : '#cbb78924';
+      ctx.fillStyle = item.variant ? '#714f344a' : '#78634652';
       ctx.fill();
       ctx.lineWidth = stroke;
       ctx.strokeStyle = '#302c208c';

@@ -792,14 +792,27 @@ export function generateSettlement(s: GenSettings): MapData {
     rocks = rocks.filter((rock) => !inSceneArea(Math.floor(rock.x), Math.floor(rock.y)));
     // Отчёт считает только поставленные плотностью постройки.
     const placed = typed.plotDistrict.slice(0, count);
+    const visiblePlots = new Set(typed.placedPlots.slice(0, count).map((plot) => plot?.id));
+    const failures = s.publicSpaces === false ? [] : typed.report.debug?.sceneFailures?.filter((failure) => visiblePlots.has(failure.plotId)) ?? [];
+    const attempted = activeScenes.length + failures.length;
+    const quality = typed.report.quality;
+    // До половины оценки участков за обстановку видимых дворов.
+    // При выключенном оформлении оцениваем только геометрию.
+    const penalty = attempted ? Math.round(50 * failures.length / attempted) / 10 : 0;
     const settlement: SettlementReport = {
       ...typed.report,
+      ...(quality ? { quality: {
+        ...quality,
+        secondaryBuildings: typed.secondaryFlags.slice(0, count).filter(Boolean).length,
+        plotQuality: Math.max(0, Math.round((quality.plotQuality - penalty) * 10) / 10),
+        score: Math.max(0, quality.score - Math.round(Math.min(quality.plotQuality, penalty))),
+      } } : {}),
       ...(typed.report.debug ? { debug: {
         ...typed.report.debug,
         scenes: activeScenes.map((group) => group.placement),
-        sceneFailures: typed.report.debug.sceneFailures?.filter((failure) => typed.placedPlots.slice(0, count).some((plot) => plot?.id === failure.plotId)),
+        sceneFailures: failures,
       } } : {}),
-      ...(typed.report.dressing ? { dressing: { ...typed.report.dressing, scenesPlaced: activeScenes.length, sceneVariants: activeScenes.reduce<Record<string, number>>((acc, group) => { const key = `${group.placement.sceneId}/${group.placement.variantId}`; acc[key] = (acc[key] ?? 0) + 1; return acc; }, {}) } } : {}),
+      ...(typed.report.dressing ? { dressing: { ...typed.report.dressing, scenePlotsAttempted: attempted, scenePlotsRejected: failures.length, scenesPlaced: activeScenes.length, sceneVariants: activeScenes.reduce<Record<string, number>>((acc, group) => { const key = `${group.placement.sceneId}/${group.placement.variantId}`; acc[key] = (acc[key] ?? 0) + 1; return acc; }, {}) } } : {}),
       districts: typed.report.districts.map((district, index) => ({ ...district, buildings: placed.filter((d) => d === index).length })),
       buildings: buildings.reduce<SettlementReport['buildings']>((acc, b) => ({ ...acc, [b.kind]: (acc[b.kind] ?? 0) + 1 }), {}),
       ...(typed.report.plots ? { plots: { ...typed.report.plots, built: buildings.length } } : {}),

@@ -141,7 +141,53 @@ export function cryptPainter(ctx: CanvasRenderingContext2D, map: MapData, settin
     ctx.restore();
   }
 
+  // Цветная дорожка ведёт к реальному помосту, не меняя проходимость.
+  // Рисуем вместе с предметами, чтобы при удалении якоря она тоже исчезла.
+  function ceremonialRunner(item: CryptObject) {
+    const scene = item.dungeonScene;
+    if (scene?.semanticRole !== 'anchor' || scene.slot !== 'focus') return;
+    if (scene.purpose !== 'throne' && scene.purpose !== 'hall' && scene.purpose !== 'shrine') return;
+    const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
+    const room = map.plan?.rooms?.find(({ purpose, bounds: b }) => purpose === scene.purpose
+      && cx >= b.x && cx < b.x + b.w && cy >= b.y && cy < b.y + b.h);
+    if (!room) return;
+    const b = room.bounds;
+    const dx = b.x + b.w / 2 - cx, dy = b.y + b.h / 2 - cy;
+    const horizontal = Math.abs(dx) > Math.abs(dy);
+    const along = Math.sign(horizontal ? dx : dy);
+    if (!along) return;
+    const span = Math.min(9, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) + 1));
+    let length = 0;
+    for (; length < span; length++) {
+      const strip = [-1, 0, 1].every((side) => {
+        const x = Math.floor(cx + (horizontal ? along * length : side));
+        const y = Math.floor(cy + (horizontal ? side : along * length));
+        return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h && map.cells[y]?.[x]?.terrain === 'floor';
+      });
+      if (!strip) break;
+    }
+    if (length < 3) return;
+    ctx.save();
+    ctx.translate(cx * grid, cy * grid);
+    ctx.rotate(horizontal ? -along * Math.PI / 2 : along < 0 ? Math.PI : 0);
+    ctx.scale(grid, grid);
+    ctx.fillStyle = scene.purpose === 'shrine' ? '#16433fc2' : '#662020c2';
+    ctx.fillRect(-1, -.47, 2, length);
+    ctx.strokeStyle = '#351f14bd'; ctx.lineWidth = .08;
+    ctx.strokeRect(-1, -.47, 2, length);
+    ctx.strokeStyle = '#e0b469b0'; ctx.lineWidth = .055;
+    ctx.strokeRect(-.85, -.32, 1.7, length - .3);
+    ctx.beginPath();
+    for (let i = 1; i < length; i += 2) {
+      ctx.moveTo(0, i - .31); ctx.lineTo(.22, i);
+      ctx.lineTo(0, i + .31); ctx.lineTo(-.22, i); ctx.closePath();
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function floorProps() {
+    for (const item of items) ceremonialRunner(item);
     for (const item of items) if (hazard(item.kind)) prop(item);
     for (const item of items) if (!hazard(item.kind) && CRYPT[item.kind].flat) prop(item);
   }

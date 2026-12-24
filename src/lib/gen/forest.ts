@@ -479,6 +479,20 @@ export function generateStructuredVegetation(
     roadDist = computeRoadDist();
   }
 
+  // Кустарники оазиса образуют куртины на влажной кромке.
+  if (settings.sceneArchetype === 'oasis' && settings.biome === 'desert') {
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      if (cells[y][x].terrain !== 'grass' || !rng.chance(settings.vegetation * .19)) continue;
+      let placed = 0;
+      for (let k = 0; k < 6; k++) {
+        const px = x + Math.round(rng.range(-1.5, 1.5)), py = y + Math.round(rng.range(-1.5, 1.5));
+        if (cells[py]?.[px]?.terrain !== 'grass' || insideOpenSpace(composition, px, py, 0)) continue;
+        if (plant('bush', px, py, true)) placed++;
+      }
+      if (placed) groupPlan('forest_cluster', x, y, placed);
+    }
+  }
+
   for (const poi of pois) {
     const zone = zones.typeAt(poi.x, poi.y);
     const count = Math.max(3, Math.round(poi.radius * 2.4));

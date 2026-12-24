@@ -187,6 +187,13 @@ export const SCENE_ARCHETYPES: readonly SceneArchetypeDef[] = [
     vegetation: veg(0.85, 0.9, 1.4), composition: comp('cliff', 0.11, 1, 2, 0.9, 0.3), features: ['cave_mouth', 'boulder_field'],
   },
   {
+    id: 'oasis', category: 'natural', label: 'Оазис',
+    description: 'Пустынное озеро в низине, зелёный берег и песчаные склоны.',
+    biomes: ['desert'], fallback: 'lakeland',
+    relief: 'gentle', water: 'lakes', course: 'none', cliffs: 0, wetlands: 0.1, road: 'optional',
+    vegetation: veg(1.4, 1.4, 0.6), composition: comp('thirds', 0.11, 1, 2, 1, 0.4), features: [],
+  },
+  {
     id: 'lakeland', category: 'natural', label: 'Озёрный край',
     description: 'Несколько озёр в котловинах, соединённых протоками, с заболоченными берегами и рощами между водой.',
     biomes: ['forest', 'plains', 'snow', 'swamp'], fallback: 'river_crossing',

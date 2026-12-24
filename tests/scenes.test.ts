@@ -10,9 +10,9 @@ const gen = (patch: Partial<GenSettings>): GenSettings => ({ ...DEFAULT_GEN, ...
 const isWater = (terrain: string) => terrain === 'water' || terrain === 'deepWater';
 
 describe('archetype registry', () => {
-  it('has 28 archetypes in three categories with unique ids', () => {
-    expect(SCENE_ARCHETYPES.length).toBe(28);
-    expect(new Set(SCENE_ARCHETYPES.map((item) => item.id)).size).toBe(28);
+  it('has 29 archetypes in three categories with unique ids', () => {
+    expect(SCENE_ARCHETYPES.length).toBe(29);
+    expect(new Set(SCENE_ARCHETYPES.map((item) => item.id)).size).toBe(29);
     for (const category of ['natural', 'architectural', 'special']) {
       expect(SCENE_ARCHETYPES.some((item) => item.category === category)).toBe(true);
     }

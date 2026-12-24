@@ -7,7 +7,7 @@
  */
 import type { Building, RoofMaterial, RoofShape, SettlementStyle } from '../types';
 
-export const SETTLEMENT_GENERATOR_VERSION = 2;
+export const SETTLEMENT_GENERATOR_VERSION = 3;
 
 export type SettlementTypeId =
   | 'small_village' | 'large_village' | 'trade_town' | 'craft_town' | 'fortified_town'

@@ -61,6 +61,7 @@ export function SettlementTypeOptions({ gen, map, onGen }: Props) {
         {report.plots?.courtyards ? ` · дворов ${report.plots.courtyards}` : ''}
         {report.quality?.secondaryBuildings ? ` · флигелей ${report.quality.secondaryBuildings}` : ''}
         {report.landmarks?.length ? ` · ориентиров ${report.landmarks.length}` : ''}
+        {report.dressing?.scenePlotsAttempted ? ` · оформлено дворов ${report.dressing.scenesPlaced} из ${report.dressing.scenePlotsAttempted}` : ''}
         {report.quality ? ` · качество ${report.quality.score}/100` : ''}<br />
         Кварталы: {summarizeDistricts(report.districts)}
         {report.notes.length > 0 && <><br />{report.notes.join('; ')}</>}

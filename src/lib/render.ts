@@ -438,6 +438,18 @@ function drawRoadRibbons(ctx: CanvasRenderingContext2D, map: MapData, cs: number
       };
       const stroke = (lineWidth: number, strokeStyle: string | CanvasPattern, alpha: number, blur: number) => {
         trace();
+        // У города сотни коротких сегментов. Растушёвываем обочины
+        // вложенными штрихами без отдельного размытия каждой улицы.
+        if (hLvl !== undefined) {
+          ctx.strokeStyle = strokeStyle;
+          if (blur >= 1) {
+            ctx.globalAlpha = alpha * .32;
+            ctx.lineWidth = lineWidth + blur * 1.6;
+            ctx.stroke();
+            alpha *= .74;
+          }
+          blur = 0;
+        }
         ctx.filter = blur > 0 ? "blur(" + blur.toFixed(1) + "px)" : "none";
         ctx.globalAlpha = alpha;
         ctx.lineWidth = lineWidth;
@@ -1002,7 +1014,7 @@ export function renderMap(canvas: HTMLCanvasElement, map: MapData, rs: RenderSet
       }
       ctx.clip();
     }
-    ctx.globalAlpha = rs.gridOpacity * (dungeon ? 0.82 : 1);
+    ctx.globalAlpha = rs.gridOpacity * (dungeon ? 0.82 : 1) * Math.min(1, Math.max(.45, cs / 32));
     ctx.strokeStyle = rs.gridColor;
     ctx.lineWidth = Math.max(0.65, cs * 0.018);
     ctx.beginPath();

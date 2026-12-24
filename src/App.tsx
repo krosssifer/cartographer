@@ -14,7 +14,7 @@ import { TERRAIN_COLORS, TERRAIN_LABELS } from './lib/palette';
 import { loadAssets, loadMarketAssets } from './lib/assets';
 import { safeExportCellSize } from './lib/mapDimensions';
 import { CHEST_ROTATIONS, copyArea, eraseArea } from './lib/edits';
-import { BIOME_LABELS, DEFAULT_RENDER, STARTER_CRYPT } from './lib/presets';
+import { BIOME_LABELS, DEFAULT_GEN, DEFAULT_RENDER, STARTER_CRYPT, TOMB_PRESET } from './lib/presets';
 import { CORRUPT_SESSION_KEY, downloadJson, parseProject, readSession, saveSession, sessionWasQuarantined } from './lib/project';
 import { CIVIC_KIT, contains, DEFAULT_EDITOR, isSettlement } from './lib/settlementKit';
 import { buildingAt, replanSettlement } from './lib/settlementEdits';
@@ -52,9 +52,9 @@ const keyboardTools = Object.fromEntries(Object.entries(SHORTCUTS).map(([tool, k
 
 export default function App() {
   const [initial] = useState(readSession);
-  const [render, setRender] = useState<RenderSettings>(initial?.render ?? { ...DEFAULT_RENDER, showRoofs: false });
+  const [render, setRender] = useState<RenderSettings>(initial?.render ?? DEFAULT_RENDER);
   const [editor, setEditor] = useState<EditorSettings>(initial?.editor ?? (initial ? DEFAULT_EDITOR : { ...DEFAULT_EDITOR, tool: 'select' }));
-  const [history, setHistory] = useState(() => historyFor(initial?.gen ?? STARTER_CRYPT, initial?.map));
+  const [history, setHistory] = useState(() => historyFor(initial?.gen ?? TOMB_PRESET, initial?.map));
   const { gen, edit } = history.current;
   // Правки уровней подземелья: переход между уровнями их не теряет.
   const levelEdits = useRef(EMPTY_LEVEL_EDITS);
@@ -183,8 +183,8 @@ export default function App() {
     setEditor((state) => ({ ...state, ...patch }));
   }, []);
 
-  function onGen(patch: Partial<GenSettings>) {
-    if (isLevelSwitch(gen, patch)) {
+  function onGen(patch: Partial<GenSettings>, replace = false) {
+    if (!replace && isLevelSwitch(gen, patch)) {
       // Другой уровень того же подземелья: правки текущего уходят в хранилище, правки нового возвращаются.
       levelEdits.current = stashLevel(levelEdits.current, gen, edit);
       const next = { ...gen, ...patch };
@@ -196,8 +196,9 @@ export default function App() {
     const stored = Object.keys(levelEdits.current.maps).length > 0;
     if ((edit || stored) && !window.confirm('Создать новую карту? Ручные правки текущей карты будут сброшены.')) return;
     levelEdits.current = EMPTY_LEVEL_EDITS;
-    const biome = patch.biome ?? gen.biome;
-    setHistory(historyFor({ ...gen, ...patch, settlement: isSettlement(biome) ? biome : gen.settlement }));
+    const next = { ...(replace ? DEFAULT_GEN : gen), ...patch };
+    const { biome } = next;
+    setHistory(historyFor({ ...next, settlement: isSettlement(biome) ? biome : next.settlement }));
     setZoom(null); setSelection(null); setCursor(null); setFocusedHouse(null); setFocusedRoom(null);
     setSelectedObject(null); setSizePreview(null); setHiddenSize(null);
     if (biome === 'dungeon') setSettlementTab('crypt');

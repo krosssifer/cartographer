@@ -64,18 +64,24 @@ const ADJACENT: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0,
 
 export const isWalkable = (terrain: Terrain): boolean => WALKABLE.has(terrain);
 
+// В подземельях мелководье замедляет движение, но не разрывает маршрут.
+export const canTraverse = (map: MapData, terrain: Terrain): boolean =>
+  isWalkable(terrain) || (map.biome === 'dungeon' && terrain === 'water');
+
 const terrainAt = (map: MapData, x: number, y: number): Terrain | undefined =>
   map.cells[y]?.[x]?.terrain;
 
 /** Клетка, с которой начинать проверку связности. */
 function pickStart(map: MapData): Point | undefined {
   const entrance = (map.plan?.poi ?? []).find((poi) => poi.type === 'entrance');
-  if (entrance && isWalkable(terrainAt(map, entrance.x, entrance.y) ?? 'void')) {
+  const spawn = map.plan?.spawn;
+  if (map.plan?.archetype && spawn && canTraverse(map, terrainAt(map, spawn.x, spawn.y) ?? 'void')) return spawn;
+  if (entrance && canTraverse(map, terrainAt(map, entrance.x, entrance.y) ?? 'void')) {
     return { x: entrance.x, y: entrance.y };
   }
   for (let y = 0; y < map.height; y += 1) {
     for (let x = 0; x < map.width; x += 1) {
-      if (isWalkable(terrainAt(map, x, y) ?? 'void')) return { x, y };
+      if (canTraverse(map, terrainAt(map, x, y) ?? 'void')) return { x, y };
     }
   }
   return undefined;
@@ -96,7 +102,7 @@ export function reachableFloor(map: MapData, start?: Point): Set<number> {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-      if (!isWalkable(terrainAt(map, nx, ny) ?? 'void')) continue;
+      if (!canTraverse(map, terrainAt(map, nx, ny) ?? 'void')) continue;
       const next = ny * map.width + nx;
       if (seen.has(next)) continue;
       seen.add(next);
@@ -118,7 +124,7 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
   let floor = 0;
   for (let y = 0; y < map.height; y += 1) {
     for (let x = 0; x < map.width; x += 1) {
-      if (isWalkable(terrainAt(map, x, y) ?? 'void')) floor += 1;
+      if (canTraverse(map, terrainAt(map, x, y) ?? 'void')) floor += 1;
     }
   }
   const reachable = reachableFloor(map);
@@ -152,7 +158,7 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
   if (strict && floor > 0 && reachable.size / floor < 0.97) {
     problems.push({
       kind: 'connectivity',
-      message: `достижимо ${Math.round((reachable.size / floor) * 100)}% пола (порог 97%)`,
+      message: `достижимо ${(reachable.size / floor * 100).toFixed(2)}% пола (порог 97%)`,
       at: pickStart(map),
     });
   }
@@ -177,7 +183,7 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
     for (let x = 0; x < map.width; x += 1) {
       if (terrainAt(map, x, y) !== 'door') continue;
       doors.push({ x, y });
-      const sides = ADJACENT.filter(([dx, dy]) => isWalkable(terrainAt(map, x + dx, y + dy) ?? 'void')).length;
+      const sides = ADJACENT.filter(([dx, dy]) => canTraverse(map, terrainAt(map, x + dx, y + dy) ?? 'void')).length;
       if (sides < 2) problems.push({ kind: 'door_blocked', message: `дверь ${x}:${y} ведёт в стену`, at: { x, y } });
     }
   }
@@ -221,12 +227,12 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
   if (map.biome === 'cave') {
     let borderFloor = 0;
     for (let x = 0; x < map.width; x += 1) {
-      if (isWalkable(terrainAt(map, x, 0) ?? 'void')) borderFloor += 1;
-      if (isWalkable(terrainAt(map, x, map.height - 1) ?? 'void')) borderFloor += 1;
+      if (canTraverse(map, terrainAt(map, x, 0) ?? 'void')) borderFloor += 1;
+      if (canTraverse(map, terrainAt(map, x, map.height - 1) ?? 'void')) borderFloor += 1;
     }
     for (let y = 0; y < map.height; y += 1) {
-      if (isWalkable(terrainAt(map, 0, y) ?? 'void')) borderFloor += 1;
-      if (isWalkable(terrainAt(map, map.width - 1, y) ?? 'void')) borderFloor += 1;
+      if (canTraverse(map, terrainAt(map, 0, y) ?? 'void')) borderFloor += 1;
+      if (canTraverse(map, terrainAt(map, map.width - 1, y) ?? 'void')) borderFloor += 1;
     }
     if (borderFloor === 0) problems.push({ kind: 'entrance_missing', message: 'в пещере нет проёма на краю карты' });
   }
@@ -242,6 +248,16 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
     const approachTypes = new Set(['grove', 'clearing', 'camp', 'boulder_field']);
     for (const poi of plan.poi) {
       if (!approachTypes.has(poi.type)) continue;
+      // В готовых сценах отдельные тропы отключены. Проверяем, есть ли
+      // проход к цели от старта по земле или мосту, в том числе без дорог.
+      if (plan.archetype && plan.spawn) {
+        const approached = reachable.has(poi.y * map.width + poi.x) || ADJACENT.some(([dx, dy]) =>
+          terrainAt(map, poi.x + dx, poi.y + dy) && reachable.has((poi.y + dy) * map.width + poi.x + dx));
+        if (!approached) {
+          warnings.push(`Нет прохода к точке ${poi.id} от места старта`);
+        }
+        continue;
+      }
       const near = trails.some((trail) => trail.points.some((point) =>
         Math.max(Math.abs(point.x - poi.x), Math.abs(point.y - poi.y)) <= 3));
       if (!near) warnings.push(`POI ${poi.id} (${poi.type}) остался без подхода: тропа не проложена`);
@@ -284,5 +300,9 @@ export function validateMap(map: MapData, options: { strictConnectivity?: boolea
   }
 
   const dungeonDressing = map.biome === 'dungeon' && !map.dungeonWallsOnly && map.plan?.dungeon?.complex ? validateDungeonDressing(map) : undefined;
+  const focalRooms: Record<string, string> = { hall: 'главный зал', throne: 'тронный зал', shrine: 'святилище', burial: 'усыпальница' };
+  for (const room of dungeonDressing?.rooms ?? []) {
+    if (!room.scenes && focalRooms[room.purpose]) warnings.push(`Не удалось оформить ${focalRooms[room.purpose]} (${room.roomId})`);
+  }
   return { ok: problems.length === 0, problems, warnings, stats, ...(dungeonDressing ? { dungeonDressing } : {}) };
 }

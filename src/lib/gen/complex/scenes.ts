@@ -20,7 +20,7 @@
 import type { CryptKind } from '../../types';
 import type { ComplexPurpose } from './registry';
 
-export type SceneSlot = 'focus' | 'flank' | 'front' | 'center' | 'wall' | 'face' | 'corner' | 'row' | 'any';
+export type SceneSlot = 'focus' | 'flank' | 'front' | 'center' | 'wall' | 'face' | 'corner' | 'row' | 'aisle' | 'any';
 export type SceneKind = CryptKind | '@statue' | '@hall' | '@stand' | '@ritual' | '@wall';
 
 export interface ScenePart { kind: SceneKind; slot: SceneSlot; count?: number; optional?: boolean }
@@ -29,19 +29,25 @@ export interface SceneVariant { id: string; label: string; parts: ScenePart[] }
 const v = (id: string, label: string, parts: ScenePart[]): SceneVariant => ({ id, label, parts });
 const p = (kind: SceneKind, slot: SceneSlot, count = 1, optional = false): ScenePart => ({ kind, slot, count, optional });
 
+// В больших залах место по сторонам центрального прохода используется
+// парами. В тесных комнатах достаточно основной группы.
+const aisle = (kind: SceneKind) => p(kind, 'aisle', 1, true);
+
 export const SCENES: Partial<Record<ComplexPurpose, SceneVariant[]>> = {
   entrance: [
     v('gatehouse', 'вестибюль со стражей', [p('@statue', 'flank'), p('bench', 'wall', 2), p('@wall', 'face', 2, true)]),
     v('porch', 'притвор', [p('rug', 'center'), p('@stand', 'flank'), p('urns', 'corner', 2, true)]),
   ],
   hall: [
-    v('ceremonial', 'церемониальный зал', [p('altar', 'focus'), p('@stand', 'flank'), p('rug', 'front'), p('@statue', 'corner', 2), p('@wall', 'face', 3, true)]),
-    v('assembly', 'зал собраний', [p('@hall', 'center'), p('bench', 'row', 4), p('banner', 'face', 3, true), p('@statue', 'flank', 1, true)]),
-    v('relic', 'реликварий', [p('pedestalStatue', 'focus'), p('relicCase', 'wall', 2), p('@stand', 'flank'), p('ancientSigil', 'front', 1, true)]),
+    v('dais', 'возвышение', [p('cryptPodium', 'focus'), p('@stand', 'any'), aisle('bench')]),
+    v('ceremonial', 'церемониальный зал', [p('altar', 'focus'), p('@stand', 'flank'), p('rug', 'front'), p('@statue', 'corner', 2), p('@wall', 'face', 3, true), aisle('bench')]),
+    v('assembly', 'зал собраний', [p('@hall', 'center'), p('bench', 'row', 4), p('banner', 'face', 3, true), p('@statue', 'flank', 1, true), aisle('bench')]),
+    v('relic', 'реликварий', [p('pedestalStatue', 'focus'), p('relicCase', 'wall', 2), p('@stand', 'flank'), p('ancientSigil', 'front', 1, true), aisle('bench')]),
   ],
   throne: [
-    v('court', 'тронный зал', [p('cryptPodium', 'focus'), p('@statue', 'flank'), p('rug', 'front'), p('banner', 'face', 4), p('@hall', 'center', 1, true)]),
-    v('audience', 'зал приёмов', [p('cryptPodium', 'focus'), p('@stand', 'flank'), p('bench', 'row', 3), p('tapestry', 'face', 3, true)]),
+    v('dais', 'трон с ковром', [p('cryptPodium', 'focus'), p('rug', 'any'), p('banner', 'face', 2, true), aisle('bench')]),
+    v('court', 'тронный зал', [p('cryptPodium', 'focus'), p('@statue', 'flank'), p('rug', 'front'), p('banner', 'face', 4), p('@hall', 'center', 1, true), aisle('bench')]),
+    v('audience', 'зал приёмов', [p('cryptPodium', 'focus'), p('@stand', 'flank'), p('bench', 'row', 3), p('tapestry', 'face', 3, true), aisle('bench')]),
   ],
   guard: [
     v('post', 'караульный пост', [p('mapTable', 'center'), p('toolRack', 'wall'), p('bench', 'wall'), p('signalHorn', 'wall', 1, true)]),
@@ -80,20 +86,22 @@ export const SCENES: Partial<Record<ComplexPurpose, SceneVariant[]>> = {
     v('pump', 'насосная', [p('stoneWell', 'center'), p('lever', 'face', 2), p('pulley', 'wall'), p('bucketStand', 'wall', 1, true)]),
   ],
   shrine: [
-    v('altar', 'святилище', [p('altar', 'focus'), p('@ritual', 'front'), p('@stand', 'flank'), p('offeringBowl', 'any', 1, true)]),
-    v('idol', 'идол', [p('idol', 'focus'), p('incense', 'flank'), p('@wall', 'face', 2, true), p('candles', 'corner', 2, true)]),
+    v('dais', 'подношение', [p('altar', 'focus'), p('graveCandle', 'any'), aisle('graveCandle')]),
+    v('altar', 'святилище', [p('altar', 'focus'), p('@ritual', 'front'), p('@stand', 'flank'), p('offeringBowl', 'any', 1, true), aisle('graveCandle')]),
+    v('idol', 'идол', [p('idol', 'focus'), p('incense', 'flank'), p('@wall', 'face', 2, true), p('candles', 'corner', 2, true), aisle('graveCandle')]),
   ],
   chapel: [
-    v('pews', 'часовня', [p('altar', 'focus'), p('bench', 'row', 3), p('@stand', 'flank'), p('tapestry', 'face', 1, true)]),
-    v('oratory', 'молельня', [p('lectern', 'focus'), p('candles', 'flank'), p('rug', 'center'), p('bell', 'face', 1, true)]),
+    v('pews', 'часовня', [p('altar', 'focus'), p('bench', 'row', 3), p('@stand', 'flank'), p('tapestry', 'face', 1, true), aisle('bench')]),
+    v('oratory', 'молельня', [p('lectern', 'focus'), p('candles', 'flank'), p('rug', 'center'), p('bell', 'face', 1, true), aisle('bench')]),
   ],
   ritual: [
     v('circle', 'ритуальный круг', [p('@ritual', 'center'), p('@stand', 'flank'), p('obelisk', 'corner', 2, true), p('sacrificialKnife', 'any', 1, true)]),
     v('summoning', 'зал призыва', [p('runeCirclePurple', 'center'), p('candleWheel', 'corner', 2), p('altar', 'focus', 1, true)]),
   ],
   burial: [
-    v('sarcophagi', 'саркофаги', [p('coffin', 'row', 3), p('@stand', 'flank', 1, true), p('urns', 'corner', 2)]),
-    v('tombs', 'гробницы', [p('tomb', 'center'), p('burialNiche', 'wall', 2), p('graveCandle', 'any', 2, true)]),
+    v('dais', 'место поминовения', [p('burialUrn', 'focus'), p('graveCandle', 'any'), aisle('graveCandle')]),
+    v('sarcophagi', 'саркофаги', [p('coffin', 'row', 3), p('@stand', 'flank', 1, true), p('urns', 'corner', 2), aisle('graveCandle')]),
+    v('tombs', 'гробницы', [p('tomb', 'center'), p('burialNiche', 'wall', 2), p('graveCandle', 'any', 2, true), aisle('graveCandle')]),
   ],
   ossuary: [
     v('bones', 'костница', [p('ossuaryShelf', 'row', 3), p('bonePile', 'corner', 2), p('skull', 'any', 2, true)]),
@@ -196,14 +204,14 @@ export function rankSceneVariants(variants: readonly SceneVariant[], context: Sc
     const irregular = context.shape === 'rect' || context.shape === 'rectangle' ? 0 : row * .015;
     return crowd * 3 + wallDemand + geometryPenalty + irregular + jitter(v.id) * .35;
   };
-  return [...variants].sort((a, b) => score(a) - score(b) || a.id.localeCompare(b.id));
+  return [...variants].sort((a, b) => Number(a.id === 'dais') - Number(b.id === 'dais') || score(a) - score(b) || a.id.localeCompare(b.id));
 }
 
 export function scenePartRole(part: ScenePart, firstRequired: boolean): string {
   if (firstRequired) return 'anchor';
   switch (part.slot) {
     case 'flank': return 'flank';
-    case 'row': return 'row';
+    case 'aisle': case 'row': return 'row';
     case 'face': return 'wall-display';
     case 'front': return 'approach';
     case 'wall': return 'wall-furnishing';

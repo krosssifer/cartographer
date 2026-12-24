@@ -107,7 +107,7 @@ export function functionalSceneApplies(plot: UrbanPlot, building: Building | und
   // the tavern is placed on a shop parcel). Its actual role takes precedence;
   // it must not inherit an unrelated workshop or residential composition.
   const roleScene: Partial<Record<NonNullable<Building['role']>, string>> = {
-    tavern: 'inn', smithy: 'blacksmith', warehouse: 'warehouse',
+    tavern: 'inn', shop: 'shop_store', smithy: 'blacksmith', warehouse: 'warehouse',
     temple: 'temple', minor_temple: 'temple', shrine: 'temple',
     stable: 'stable', manor: 'noble_garden',
   };
@@ -207,7 +207,7 @@ export function findFunctionalPlacement(input: FunctionalPlacementInput): Functi
         const desiredSize = Math.min(2, Math.max(0, room + plot.wealth * 0.7 + conditionBias));
         const variantSize = v.size === 'compact' ? 0 : v.size === 'standard' ? 1 : 2;
         const sizePreference = -Math.abs(desiredSize - variantSize) * 0.45;
-        const score = scene.weight * 0.15 + extras.length * 0.25 - distance * 0.12 + awayFromFront * 0.08 - repetition * 0.45 + sizePreference
+        const score = (v.id === 'alcove' ? -1.5 : 0) + scene.weight * 0.15 + extras.length * 0.25 - distance * 0.12 + awayFromFront * 0.08 - repetition * 0.45 + sizePreference
           + Math.min(1, bounds.w * bounds.h / Math.max(1, zone.w * zone.h)) * 0.2 + noise * 0.2;
         const placement: FunctionalPlacement = { sceneId: scene.id, variantId: v.id, plotId: plot.id, rotation, bounds, anchor: focus, parts: [...required, ...extras], access: zones, score };
         const candidateKey = `${scene.id}/${v.id}/${rotation}/${top}/${left}`;
@@ -249,10 +249,9 @@ export class FunctionalSceneBoard {
     });
     if (!result.placement) return result;
     const scene = result.placement;
-    // Все прямоугольники уже проверены; только здесь изменяем состояние доски.
-    for (const rect of [scene.anchor, ...scene.parts, ...scene.access]) {
-      for (let y = rect.y; y < rect.y + rect.h; y++) for (let x = rect.x; x < rect.x + rect.w; x++) this.occupied[y * this.width + x] = 1;
-    }
+    // Сохраняем просветы между предметами одной композиции свободными.
+    const { x, y, w, h } = scene.bounds;
+    for (let row = y; row < y + h; row++) this.occupied.fill(1, row * this.width + x, row * this.width + x + w);
     this.committed.push(scene);
     return result;
   }

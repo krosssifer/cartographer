@@ -85,8 +85,17 @@ function bakeMaterial(
   const baked = factor > 1 ? downsample(art, factor) : art;
   const stepX = baked.width / span, stepY = baked.height / span;
   const offset = ((seed >>> 0) % 97) * 11;
+  // Приглушаем контраст один раз на текстуре, не меняя оригинал ассета.
+  const source = kind === 'grass' || kind === 'flagstone' ? baked.data.slice() : baked.data;
+  if (source !== baked.data) {
+    const base = kind === 'grass' ? [125, 131, 98] : [105, 99, 90];
+    const blend = kind === 'grass' ? .34 : .29;
+    for (let i = 0; i < source.length; i += 4) {
+      for (let c = 0; c < 3; c++) source[i + c] += (base[c] - source[i + c]) * blend;
+    }
+  }
   const entry = {
-    source: baked.data,
+    source,
     stepX,
     stepY,
     offset,

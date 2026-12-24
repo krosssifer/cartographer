@@ -17,7 +17,7 @@ interface DecorRule {
 }
 
 const RULES: Partial<Record<Terrain, DecorRule>> = {
-  grass: { density: 1.35, kinds: ['tuft', 'tuft', 'tuft', 'flower', 'leaf'], size: [0.11, 0.27] },
+  grass: { density: 0.82, kinds: ['tuft', 'tuft', 'tuft', 'flower', 'leaf'], size: [0.11, 0.27] },
   darkGrass: { density: 0.95, kinds: ['tuft', 'leaf', 'moss'], size: [0.1, 0.24] },
   dirt: { density: 0.36, kinds: ['pebble', 'twig', 'leaf'], size: [0.06, 0.15] },
   road: { density: 0.26, kinds: ['pebble', 'twig'], size: [0.05, 0.12] },

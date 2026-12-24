@@ -42,7 +42,7 @@ function material(ctx: Ctx, code: string, x: number, y: number, seed: number) {
       return;
     }
     case 'd': {
-      ctx.fillStyle = h > .5 ? 'rgba(196,186,160,.13)' : 'rgba(70,62,50,.1)';
+      ctx.fillStyle = h > .5 ? 'rgba(155,146,128,.23)' : 'rgba(129,121,105,.24)';
       ctx.fillRect(x, y, 1, 1);
       ctx.strokeStyle = 'rgba(40,34,27,.42)'; ctx.lineWidth = .04;
       ctx.strokeRect(x + .02, y + .02, .96, .96);
@@ -92,10 +92,10 @@ function material(ctx: Ctx, code: string, x: number, y: number, seed: number) {
     }
     case 't': {
       for (let j = 0; j < 2; j += 1) for (let i = 0; i < 2; i += 1) {
-        ctx.fillStyle = (x * 2 + i + y * 2 + j) % 2 ? 'rgba(222,214,192,.2)' : 'rgba(52,48,46,.15)';
+        ctx.fillStyle = (x * 2 + i + y * 2 + j) % 2 ? 'rgba(188,178,154,.25)' : 'rgba(130,122,107,.26)';
         ctx.fillRect(x + i / 2, y + j / 2, .5, .5);
       }
-      ctx.strokeStyle = 'rgba(40,36,30,.3)'; ctx.lineWidth = .02;
+      ctx.strokeStyle = 'rgba(40,36,30,.16)'; ctx.lineWidth = .02;
       ctx.strokeRect(x, y, 1, 1);
       return;
     }

@@ -1,6 +1,7 @@
 import type { MapData } from '../types';
+import { chestBounds } from '../chests';
 import { CRYPT } from '../cryptKit';
-import { isWalkable, reachableFloor, validateMap, type MapReport } from './validate';
+import { canTraverse, isWalkable, reachableFloor, validateMap, type MapReport } from './validate';
 
 /**
  * Починка карты после генерации.
@@ -84,7 +85,7 @@ export function repairMap(map: MapData): RepairResult {
       if (terrainAt(x, y) !== 'door') continue;
       const sides = ADJACENT.filter(([dx, dy]) => {
         const terrain = terrainAt(x + dx, y + dy);
-        return terrain !== undefined && isWalkable(terrain);
+        return terrain !== undefined && canTraverse(map, terrain);
       }).length;
       if (sides < 2) {
         setTerrain(x, y, 'wall');
@@ -155,11 +156,11 @@ export function repairMap(map: MapData): RepairResult {
   if ((map.biome === 'dungeon' || map.biome === 'cave') ) {
     const rooms = map.plan?.rooms ?? [];
     if (rooms.length) {
-      const startPoi = (map.plan?.poi ?? []).find((poi) => poi.type === 'entrance' && isWalkable(terrainAt(poi.x, poi.y) ?? 'void'));
+      const startPoi = (map.plan?.poi ?? []).find((poi) => poi.type === 'entrance' && canTraverse(map, terrainAt(poi.x, poi.y) ?? 'void'));
       const start = startPoi ? { x: startPoi.x, y: startPoi.y } : rooms[0]
         ? { x: rooms[0].bounds.x + Math.floor(rooms[0].bounds.w / 2), y: rooms[0].bounds.y + Math.floor(rooms[0].bounds.h / 2) }
         : undefined;
-      if (start && isWalkable(terrainAt(start.x, start.y) ?? 'void')) {
+      if (start && canTraverse(map, terrainAt(start.x, start.y) ?? 'void')) {
         const seen = reachableFloor({ ...map, cells: cellsChanged ? cells : map.cells } as MapData, start);
         // Опорная клетка зала — центр рамки; у фигурных залов (Г, Т, пещера) центр
         // может быть стеной, тогда берём ближайшую к центру проходимую клетку рамки.
@@ -167,11 +168,11 @@ export function repairMap(map: MapData): RepairResult {
         const probe = (room: (typeof rooms)[number]) => {
           const cx = room.bounds.x + Math.floor(room.bounds.w / 2);
           const cy = room.bounds.y + Math.floor(room.bounds.h / 2);
-          if (isWalkable(terrainAt(cx, cy) ?? 'void')) return { cx, cy };
+          if (canTraverse(map, terrainAt(cx, cy) ?? 'void')) return { cx, cy };
           let found = { cx, cy }, bestD = Infinity;
           for (let y = room.bounds.y; y < room.bounds.y + room.bounds.h; y += 1) for (let x = room.bounds.x; x < room.bounds.x + room.bounds.w; x += 1) {
             const d = Math.abs(x - cx) + Math.abs(y - cy);
-            if (d < bestD && isWalkable(terrainAt(x, y) ?? 'void')) { bestD = d; found = { cx: x, cy: y }; }
+            if (d < bestD && canTraverse(map, terrainAt(x, y) ?? 'void')) { bestD = d; found = { cx: x, cy: y }; }
           }
           return found;
         };
@@ -199,14 +200,14 @@ export function repairMap(map: MapData): RepairResult {
           let x = cx;
           let y = cy;
           while (x !== best.x) {
-            if (!isWalkable(terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
+            if (!canTraverse(map, terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
             x += Math.sign(best.x - x);
           }
           while (y !== best.y) {
-            if (!isWalkable(terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
+            if (!canTraverse(map, terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
             y += Math.sign(best.y - y);
           }
-          if (!isWalkable(terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
+          if (!canTraverse(map, terrainAt(x, y) ?? 'void')) setTerrain(x, y, 'floor');
           actions.push(`зал ${room.id} был отрезан — прорублен проход (${bestDistance} клеток)`);
         }
       }
@@ -220,6 +221,27 @@ export function repairMap(map: MapData): RepairResult {
     rocks,
     crypt,
   };
+
+  // Стены руин могут занять центр поляны уже после выбора фокуса.
+  // Сохраняем сам ориентир, а старт переносим на ближайшую свободную землю.
+  const spawn = repaired.plan?.spawn;
+  if (repaired.plan?.archetype && spawn) {
+    const plants = [...trees, ...rocks];
+    const objects = [...crypt, ...(map.civic ?? []), ...map.chests.map(chestBounds)];
+    const taken = (x: number, y: number) =>
+      !isWalkable(repaired.cells[y]?.[x]?.terrain ?? 'void')
+      || plants.some(p => Math.floor(p.x) === x && Math.floor(p.y) === y)
+      || objects.some(p => x + 1 > p.x && x < p.x + p.w && y + 1 > p.y && y < p.y + p.h);
+    if (taken(spawn.x, spawn.y)) {
+      let best = Infinity;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        const distance = (x - spawn.x) ** 2 + (y - spawn.y) ** 2;
+        if (distance >= best || taken(x, y)) continue;
+        best = distance;
+        repaired.plan = { ...repaired.plan, spawn: { x, y } };
+      }
+    }
+  }
 
   const report = validateMap(repaired, { strictConnectivity: repaired.biome === 'cave' || repaired.biome === 'dungeon' });
   return { map: repaired, actions, report };

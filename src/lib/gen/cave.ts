@@ -324,11 +324,16 @@ export function generateStructuredCave(settings: GenSettings, cells: Cell[][], e
       groupPlan('stalagmite_cluster', poi.x, poi.y, spikes);
     } else if (poi.type === 'pool') {
       let placed = 0;
-      const count = 3 + Math.floor(rng.next() * 4);
+      // Колония тянется вдоль одного участка берега, оставляя другой открытым.
+      const colonies = settings.mushroomColonies;
+      const count = colonies ? Math.round(settings.vegetation * 12) : 3 + Math.floor(rng.next() * 4);
+      const bank = colonies ? rng.range(0, Math.PI * 2) : 0;
       for (let i = 0; i < count; i += 1) {
-        const angle = rng.range(0, Math.PI * 2);
+        const angle = colonies ? bank + rng.range(-1.3, 1.3) : rng.range(0, Math.PI * 2);
         const distance = rng.range(0.8, poi.radius + 1.6);
-        if (plantMushroom(poi.x + Math.cos(angle) * distance, poi.y + Math.sin(angle) * distance, false)) placed += 1;
+        const x = poi.x + Math.cos(angle) * distance, y = poi.y + Math.sin(angle) * distance;
+        if (colonies && insideOpenSpace(composition, x, y, 0)) continue;
+        if (plantMushroom(x, y, !!colonies)) placed += 1;
       }
       groupPlan('mushroom_ring', poi.x, poi.y, placed);
     }
@@ -364,14 +369,14 @@ export function generateStructuredCave(settings: GenSettings, cells: Cell[][], e
       const moisture = cells[y][x].moisture;
       // Камни: больше у стен и в залах, меньше в узких коридорах.
       const rockChance = density * (0.25 + settings.rocks * 0.4) * (zone === 'tunnel' ? 0.4 : 1);
-      if (rng.chance(rockChance * 0.5)) {
+      if (rng.chance(rockChance * (settings.mushroomColonies && zone !== 'rubble' ? 0.28 : 0.5))) {
         dropRock(rng.chance(0.75) ? 'smallRock' : 'rock', x + 0.5 + rng.range(-0.6, 0.6), y + 0.5 + rng.range(-0.6, 0.6));
         continue;
       }
       // Грибы: только во влажных местах и не в узких проходах.
       if (moisture < 0.4 || zone === 'tunnel') continue;
       const mushroomChance = density * (0.15 + settings.vegetation * 0.55) * moisture;
-      if (rng.chance(mushroomChance * 0.35)) {
+      if (rng.chance(mushroomChance * (settings.mushroomColonies ? 0.18 : 0.35))) {
         plantMushroom(x + 0.5 + rng.range(-0.6, 0.6), y + 0.5 + rng.range(-0.6, 0.6), false);
       }
     }

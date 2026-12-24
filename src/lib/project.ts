@@ -67,6 +67,7 @@ export function validateProject(v: unknown): v is ImportProject {
   if (g.cityCondition !== undefined && g.cityCondition !== 'pristine' && g.cityCondition !== 'lived_in' && g.cityCondition !== 'worn') return false;
   if (g.cryptDetail !== undefined && !finite(g.cryptDetail, 0, 1)) return false;
   if (g.cryptArchetype !== undefined && !['tomb', 'catacombs', 'temple', 'archive', 'prison'].includes(String(g.cryptArchetype))) return false;
+  if (g.mushroomColonies !== undefined && !bool(g.mushroomColonies)) return false;
   if (g.dungeonWallsOnly !== undefined && !bool(g.dungeonWallsOnly)) return false;
   if (![g.cryptTraps, g.cryptChasms].every((v) => v === undefined || bool(v))) return false;
   if (g.dungeonLayout !== undefined && g.dungeonLayout !== 'classic' && g.dungeonLayout !== 'varied') return false;

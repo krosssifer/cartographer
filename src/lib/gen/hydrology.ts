@@ -45,6 +45,7 @@ export interface RiverCourse {
 }
 
 export interface HydrologyOptions {
+  closedBasin?: boolean;
   mode: WaterMode;
   /** Минимальная площадь озера в клетках (меньше — засыпается/заболачивается). */
   lakeMinArea: number;
@@ -376,7 +377,7 @@ export function analyzeHydrology(height: Float32Array, width: number, rows: numb
     }
   }
 
-  if (options.mode === 'lakes' || options.mode === 'marsh') {
+  if (!options.closedBasin && (options.mode === 'lakes' || options.mode === 'marsh')) {
     // Протоки: из каждого озера вниз по стоку до края или следующего озера.
     for (const lake of lakes) {
       if (lake.outlet < 0) continue;
